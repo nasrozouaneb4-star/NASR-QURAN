@@ -1,18 +1,36 @@
 
-name: Build NASR QURAN APK
+name: NASR QURAN APK Builder
 
 on:
   workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/android.yml'
 
 jobs:
   build:
     runs-on: ubuntu-latest
 
     steps:
-      - name: Checkout repository
+      - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Setup Node.js
+      - name: Install unzip
+        run: sudo apt-get update && sudo apt-get install -y unzip
+
+      - name: Extract project
+        run: |
+          mkdir project
+          unzip -q NASR-QURAN-Project.zip -d project
+          find project -name package.json
+
+      - name: Find project folder
+        run: |
+          PACKAGE=$(find project -name package.json -not -path '*/node_modules/*' -print -quit)
+          test -n "$PACKAGE"
+          echo "PROJECT_DIR=$(dirname "$PACKAGE")" >> $GITHUB_ENV
+
+      - name: Setup Node
         uses: actions/setup-node@v4
         with:
           node-version: 20
@@ -23,29 +41,15 @@ jobs:
           distribution: temurin
           java-version: 17
 
-      - name: Extract project ZIP
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y unzip
-          mkdir project
-          unzip -q NASR-QURAN-Project.zip -d project
-          PACKAGE_JSON=$(find project -name package.json -not -path '*/node_modules/*' -print -quit)
-          if [ -z "$PACKAGE_JSON" ]; then
-            echo "package.json not found"
-            exit 1
-          fi
-          PROJECT_DIR=$(dirname "$PACKAGE_JSON")
-          echo "PROJECT_DIR=$PROJECT_DIR" >> $GITHUB_ENV
-
-      - name: Install dependencies
+      - name: Install packages
         run: npm ci
         working-directory: ${{ env.PROJECT_DIR }}
 
-      - name: Build web app
+      - name: Build website
         run: npm run build
         working-directory: ${{ env.PROJECT_DIR }}
 
-      - name: Sync Android
+      - name: Sync Capacitor
         run: npx cap sync android
         working-directory: ${{ env.PROJECT_DIR }}
 
@@ -55,7 +59,7 @@ jobs:
           ./gradlew assembleDebug
         working-directory: ${{ env.PROJECT_DIR }}/android
 
-      - name: Upload APK
+      - name: Save APK
         uses: actions/upload-artifact@v4
         with:
           name: NASR-QURAN-APK
